@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Policía Local Tenerife · Aula de oposiciones",
+  "short_name": "Policía Tenerife",
+  "description": "Preparación de las oposiciones de Policía Local en Tenerife y Canarias.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f8",
+  "theme_color": "#123345",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
