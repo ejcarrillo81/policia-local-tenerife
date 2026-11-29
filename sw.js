@@ -1,7 +1,7 @@
 'use strict';
 const scope = self.registration.scope;
 const prefix = 'policia-tf-' + new URL(scope).pathname + '@';
-const cacheName = prefix + 'network-first-v4-1';
+const cacheName = prefix + 'network-first-v4-1-ui';
 const urlFor = path => new URL(path, scope).href;
 const home = urlFor('index.html');
 const optional = ['manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];

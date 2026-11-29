@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16375b">
-<title>Policía Local Tenerife · Test Oposiciones Canarias v4.0</title>
+<meta name="app-version" content="4.1">
+<title>Policía Local Tenerife · Test Oposiciones Canarias v4.1</title>
 <style>
 :root{
   --blue:#16375b;--blue-2:#235284;--light:#e7eef6;--bg:#f2f5f8;--card:#ffffff;
@@ -138,6 +139,12 @@ table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}td,th{tex
 .mini-btn{padding:5px 10px;font-size:12px;margin:0;border-radius:8px}
 @media(max-width:480px){.filter-grid{grid-template-columns:1fr}}
 
+
+.version-badge{display:inline-block;margin-left:5px;padding:2px 6px;border:1px solid #6faca9;border-radius:6px;color:#dcfff8;font-size:10px;font-weight:750;letter-spacing:0;white-space:nowrap;vertical-align:middle}
+.version-notice{display:flex;align-items:center;gap:12px;max-width:790px;margin:12px auto 0;padding:12px 15px;border:1px solid var(--green-bd);border-radius:11px;background:var(--green-bg);color:var(--green);font-size:14px;line-height:1.4}
+.version-notice[hidden]{display:none}.version-notice span{flex:1}.version-notice button{color:inherit;background:transparent;border:1px solid var(--green-bd);border-radius:8px;min-height:36px;padding:5px 11px;font-weight:650}
+@media(max-width:820px){.version-notice{margin-left:12px;margin-right:12px}}
+
 </style>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icons/icon-192.png"></head>
 <body>
@@ -148,11 +155,12 @@ table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}td,th{tex
     </div>
     <div class="brand-text">
       <strong>Policía Local Tenerife</strong>
-      <small>AULA DE OPOSICIONES · CANARIAS</small>
+      <small>AULA DE OPOSICIONES · CANARIAS <span class="version-badge" id="appVersion" aria-label="Versión de la aplicación">v4.1</span></small>
     </div>
     <button class="icon-btn" id="themeBtn" data-act="theme" title="Cambiar modo claro/oscuro" aria-label="Cambiar tema">◐</button>
   </div>
 </header>
+<div class="version-notice" id="versionNotice" hidden><span id="versionMessage" role="status" aria-live="polite"></span><button type="button" id="dismissVersion">Cerrar</button></div>
 <main id="main" tabindex="-1"></main>
 <nav id="nav" aria-label="Navegación principal"></nav>
 <input type="file" id="importFile" accept="application/json" style="display:none">
@@ -226,6 +234,9 @@ const score = () => {
   return n ? Math.round(a / n * 100) : 0;
 };
 const stamp = '26/11/2026';
+const APP_VERSION = document.querySelector('meta[name=app-version]').content;
+const APP_RELEASE = '29/11/2026';
+const APP_CHANGES = 'Número de versión visible y confirmación de actualización. No modifica el temario.';
 const uBOC='https://www.gobiernodecanarias.org/boc/2025/215/3702.html';
 const uPDF='https://sede.gobiernodecanarias.org/boc/boc-a-2025-215-3702.pdf';
 const uProcess='https://www.gobiernodecanarias.org/formacion/seguridad/convocatoria-unificada-pl/cupl2024.html';
@@ -384,7 +395,8 @@ const specialTown={
  'Candelaria':['Empleo público y bases municipales','https://www.candelaria.es/empleo-publico/','Revisa el temario local del anexo I y el edicto de subsanación del 6 de noviembre antes de cerrar tus apuntes.']
 };
 function townPage(){const t=D.towns[townIndex],s=specialTown[t.name];return back('study','Temario')+title('Atlas municipal de Tenerife','31 municipios · Toponimia y referencias locales')+'<section class="panel"><label for="town">Municipio</label>'+pselect('town',D.towns.map((x,i)=>[i,x.name]),townIndex)+'<h2>'+esc(t.name)+'</h2><p>'+esc(t.body)+'</p><dl><dt>Lugar de referencia</dt><dd>'+esc(t.place)+'</dd><dt>Núcleos para situar</dt><dd>'+esc(t.areas)+'</dd></dl>'+(idsOfTown[t.name]?'<p><b>'+idsOfTown[t.name]+' plaza(s)</b> en la III unificada, con inscripción cerrada.</p>':'')+link(uGeo,'Guía insular de municipios')+' · '+link('https://www.ine.es/nomen2/index.do','Nomenclátor del INE')+'</section>'+(s?'<section class="panel"><h2>Estudio municipal</h2><p>'+esc(s[2])+'</p>'+link(s[1],s[0])+'</section>':'')+btn('Practicar geografía municipal','townTest','primary full')+'<p class="small">Las fichas sitúan lugares y núcleos. El callejero completo, las ordenanzas y sus últimas modificaciones deben consultarse en cada municipio.</p>';}
-function sourcePage(){return back('study','Temario')+title('Fuentes y cobertura','Revisión de esta edición · '+stamp)+
+function sourcePage(){return back('study','Temario')+title('Fuentes y cobertura','Revisión de contenidos indicada en esta edición · '+stamp)+
+ '<section class="panel"><h2>Versión de la aplicación</h2><p><b>v'+esc(APP_VERSION)+'</b> · Publicación: '+esc(APP_RELEASE)+'</p><p>'+esc(APP_CHANGES)+'</p><p class="small">La fecha de publicación de la aplicación no equivale a una revisión jurídica del temario. Al abrir de nuevo con conexión, se intenta descargar la última edición publicada. Sin conexión se utiliza la copia guardada.</p></section>'+
  '<section class="panel"><h2>Estudiar sin conexión</h2><p id="offlineState">'+(window.pwaCached?'Aplicación preparada para el uso sin conexión en este navegador.':document.querySelector('link[rel="manifest"]')?'Abre esta página con conexión la primera vez para guardar la aplicación en este navegador.':'El archivo contiene las lecciones y los ejercicios. Puedes abrirlo sin conexión.')+'</p><p>Los enlaces a boletines y documentos del tribunal se abren en Internet.</p></section><section class="panel"><h2>Qué contiene el banco</h2><p>'+base.filter(q=>q.kind==='directa').length+' preguntas individuales, '+base.filter(q=>q.kind==='aplicacion').length+' ejercicios de aplicación (54 de cálculo y 40 casos comentados) y '+base.filter(q=>q.kind==='contraste').length+' comparaciones de dos situaciones. Las comparaciones reutilizan fichas de una misma materia en parejas diferentes. Cada pareja aparece una sola vez.</p><p>Los tests de convocatoria usan preguntas individuales y aplicaciones ajustadas al perfil. Los 500 psicotécnicos, las preguntas de los 50 casos y los ejercicios de idiomas se cuentan aparte.</p><p>El índice cubre los 15 temas generales y 25 específicos del anexo III, desglosados en '+totalUnits+' subtemas con sus epígrafes internos y filtros específicos por subtema. Hay explicaciones, ejemplos y normas por apartado. Quedan pendientes una auditoría jurídica externa, la revisión íntegra de las ordenanzas de los 31 municipios y la homologación de cada simulacro municipal con las últimas instrucciones del tribunal.</p></section>'+
  '<section class="panel"><h2>Convocatorias y boletines</h2>'+[ [uBOC,'BOC · III unificada'],[uProcess,'Tablón de la unificada'],[uCan,'Candelaria · BOP'],[uCanBOE,'Candelaria · rectificación BOE'],[uAde,'Adeje · BOP'],[uSC,'Santa Cruz · tribunal']].map(([u,n])=>'<p>'+link(u,n)+'</p>').join('')+'</section><section class="panel"><h2>Legislación y cartografía</h2>'+sources.map(([n,u])=>'<p>'+link(u,n)+'</p>').join('')+'</section>';}
 function examGrid(){
@@ -1217,6 +1229,25 @@ document.addEventListener('click', e => {
 
 window.importPoliceBackup=function(txt){try{const d=JSON.parse(txt);if(!d||!d.progress||typeof d.progress!=='object'||Array.isArray(d.progress))throw Error();state=cleanState(d);quiz=null;essay=null;preserveQuiz();persistEssay();save();render();alert('Copia importada.');}catch{alert('Copia no válida.');}};
 state=cleanState(raw||{});restoreEssay();savedSession();render();
+(function reportVersion(){
+ const key='plt_last_seen_app_version';
+ const notice=document.getElementById('versionNotice');
+ const msg=document.getElementById('versionMessage');
+ document.getElementById('appVersion').textContent='v'+APP_VERSION;
+ document.getElementById('dismissVersion').addEventListener('click',()=>notice.hidden=true);
+ try{
+   const last=localStorage.getItem(key);
+   if(last!==APP_VERSION){
+     msg.textContent=last ? 'Aplicación actualizada correctamente · v'+last+' → v'+APP_VERSION : 'Versión '+APP_VERSION+' cargada correctamente.';
+     notice.hidden=false;
+     localStorage.setItem(key,APP_VERSION);
+   }
+ }catch{
+   msg.textContent='Versión '+APP_VERSION+' cargada correctamente.';
+   notice.hidden=false;
+ }
+})();
+
 window.policeBack=function(){if(page==='test')return false;const dest={lesson:'study',town:'study',gloss:'study',sources:'study',historical:'official',official:'exam',calls:'exam',essay:'exam',quiz:'test',result:'progress'};go(dest[page]||'test');return true;};
 if(document.querySelector('link[rel="manifest"]') && 'serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{window.pwaCached=true;const el=document.getElementById('offlineState');if(el)el.textContent='Aplicación preparada para el uso sin conexión en este navegador.';}).catch(()=>{});
