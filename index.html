@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16375b">
-<meta name="app-version" content="4.1">
-<title>Policía Local Tenerife · Test Oposiciones Canarias v4.1</title>
+<meta name="app-version" content="4.3">
+<title>Policía Local Tenerife · Test Oposiciones Canarias v4.3</title>
 <style>
 :root{
   --blue:#16375b;--blue-2:#235284;--light:#e7eef6;--bg:#f2f5f8;--card:#ffffff;
@@ -142,7 +142,7 @@ table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}td,th{tex
 
 .version-badge{display:inline-block;margin-left:5px;padding:2px 6px;border:1px solid #6faca9;border-radius:6px;color:#dcfff8;font-size:10px;font-weight:750;letter-spacing:0;white-space:nowrap;vertical-align:middle}
 .version-notice{display:flex;align-items:center;gap:12px;max-width:790px;margin:12px auto 0;padding:12px 15px;border:1px solid var(--green-bd);border-radius:11px;background:var(--green-bg);color:var(--green);font-size:14px;line-height:1.4}
-.version-notice[hidden]{display:none}.version-notice span{flex:1}.version-notice button{color:inherit;background:transparent;border:1px solid var(--green-bd);border-radius:8px;min-height:36px;padding:5px 11px;font-weight:650}
+.version-notice[hidden],.version-notice button[hidden]{display:none} #updateNotice{background:var(--card);border-color:var(--line);color:var(--ink)} #updateNotice[data-kind=error]{background:var(--amber-bg);color:var(--amber-ink)} #updateNotice[data-kind=ok]{background:var(--green-bg);color:var(--green)}.version-notice span{flex:1}.version-notice button{color:inherit;background:transparent;border:1px solid var(--green-bd);border-radius:8px;min-height:36px;padding:5px 11px;font-weight:650}
 @media(max-width:820px){.version-notice{margin-left:12px;margin-right:12px}}
 
 </style>
@@ -155,12 +155,14 @@ table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}td,th{tex
     </div>
     <div class="brand-text">
       <strong>Policía Local Tenerife</strong>
-      <small>AULA DE OPOSICIONES · CANARIAS <span class="version-badge" id="appVersion" aria-label="Versión de la aplicación">v4.1</span></small>
+      <small>AULA DE OPOSICIONES · CANARIAS <span class="version-badge" id="appVersion" aria-label="Versión de la aplicación">v4.3</span></small>
     </div>
+    <button class="icon-btn" id="checkUpdate" title="Buscar actualizaciones" aria-label="Buscar actualizaciones">↻</button>
     <button class="icon-btn" id="themeBtn" data-act="theme" title="Cambiar modo claro/oscuro" aria-label="Cambiar tema">◐</button>
   </div>
 </header>
 <div class="version-notice" id="versionNotice" hidden><span id="versionMessage" role="status" aria-live="polite"></span><button type="button" id="dismissVersion">Cerrar</button></div>
+<div class="version-notice" id="updateNotice" hidden><span id="updateMessage" role="status" aria-live="polite"></span><button type="button" id="applyUpdate" hidden>Actualizar</button><button type="button" id="dismissUpdate">Cerrar</button></div>
 <main id="main" tabindex="-1"></main>
 <nav id="nav" aria-label="Navegación principal"></nav>
 <input type="file" id="importFile" accept="application/json" style="display:none">
@@ -236,7 +238,7 @@ const score = () => {
 const stamp = '26/11/2026';
 const APP_VERSION = document.querySelector('meta[name=app-version]').content;
 const APP_RELEASE = '29/11/2026';
-const APP_CHANGES = 'Número de versión visible y confirmación de actualización. No modifica el temario.';
+const APP_CHANGES = 'Comprobación de versión publicada, botón de actualización y mejora de recuperación sin borrar el progreso. Rotación persistente de preguntas: primero las inéditas, después las que llevan más tiempo sin salir. Se aplica a los tests, simulacros, psicotécnicos y supuestos aleatorios. Aviso de repetición cuando se agota el banco filtrado. Conserva el temario y el progreso.';
 const uBOC='https://www.gobiernodecanarias.org/boc/2025/215/3702.html';
 const uPDF='https://sede.gobiernodecanarias.org/boc/boc-a-2025-215-3702.pdf';
 const uProcess='https://www.gobiernodecanarias.org/formacion/seguridad/convocatoria-unificada-pl/cupl2024.html';
@@ -339,13 +341,38 @@ function cleanState(raw={}){
  const fitness=(Array.isArray(raw.fitness)?raw.fitness:[]).filter(x=>x&&Number.isInteger(x.which)&&x.which>=0&&x.which<5&&Number.isFinite(x.value)&&x.value>0&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)).slice(0,120);
  const drafts={};for(const [k,v] of Object.entries(raw.drafts||{})){if(/^(history[0-2]|lang[0-2]|write[0-9]{1,2})$/.test(k))drafts[k]=cut(v,20000)}
  const history=(Array.isArray(raw.history)?raw.history:[]).filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.grade)).slice(0,50).map(x=>({...x,name:cut(x.name,150),date:cut(x.date,60),right:Number(x.right)||0,bad:Number(x.bad)||0,total:Number(x.total)||0}));
- return {progress:p,marks,history,readings,fitness,drafts};
+ // Separate exposure history from scored answers: unanswered or abandoned tests count too.
+ const drawn={};let drawSeq=1;
+ for(const [k,v] of Object.entries(raw.drawn||{})){const id=alias(k);if(QMAP[id]&&Number.isSafeInteger(v)&&v>0&&v<Number.MAX_SAFE_INTEGER-100000){drawn[id]=Math.max(drawn[id]||0,v);drawSeq=Math.max(drawSeq,v);}}
+ for(const k of Object.keys(p))if(!drawn[k])drawn[k]=1;
+ const caseDrawn={};for(const [k,v] of Object.entries(raw.caseDrawn||{})){if(/^\d+$/.test(k)&&D.cases[+k]&&Number.isSafeInteger(v)&&v>0&&v<Number.MAX_SAFE_INTEGER-100000){caseDrawn[k]=v;drawSeq=Math.max(drawSeq,v);}}
+ return {progress:p,marks,history,readings,fitness,drafts,drawn,caseDrawn,drawSeq};
+}
+const exposure=id=>state.drawn[id]||0;
+const freshCount=ids=>unique(ids).filter(id=>QMAP[id]&&!exposure(id)).length;
+function rotationHint(ids,n){
+ const total=unique(ids).filter(id=>QMAP[id]).length, fresh=freshCount(ids), wanted=Math.min(n||total,total);
+ if(!total)return '';
+ return `<p class="small"><b>${fresh} de ${total} preguntas aún no seleccionadas.</b> Primero las nuevas, después las menos recientes. ${wanted>fresh?'Si faltan nuevas, se completará con preguntas anteriores. ':''}${wanted===total?'Con todas las preguntas del banco no es posible evitar repeticiones entre tests. ':''}El orden y las opciones también se mezclan.</p>`;
 }
 function distributed(items,n,key){
- const buckets=new Map();for(const q of sh(items)){const k=key(q);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(q);}
- const pool=sh([...buckets.values()]);for(const a of pool)a.sort((a,b)=>(state.progress[b.id]?.n||0)-(state.progress[a.id]?.n||0));
- const out=[];while(out.length<n&&pool.some(a=>a.length)){for(const a of sh(pool)){if(a.length&&out.length<n)out.push(a.pop().id);}}return sh(out);
+ // The age tier always takes precedence over topic distribution. Balance topics inside each tier.
+ const tiers=new Map();for(const q of sh(items)){const age=exposure(q.id);if(!tiers.has(age))tiers.set(age,[]);tiers.get(age).push(q);}
+ const out=[];for(const age of [...tiers.keys()].sort((a,b)=>a-b)){
+  const buckets=new Map();for(const q of tiers.get(age)){const k=key(q);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(q);}
+  const pool=[...buckets.values()];while(out.length<n&&pool.some(a=>a.length)){for(const a of sh(pool)){if(a.length&&out.length<n)out.push(a.pop().id);}}
+  if(out.length>=n)break;
+ }return sh(out);
 }
+function rememberDraw(ids,caseIds=[]){
+ const seq=++state.drawSeq;
+ for(const id of unique(ids))if(QMAP[id])state.drawn[id]=seq;
+ for(const i of caseIds)if(D.cases[i])state.caseDrawn[i]=seq;
+ save();
+}
+function caseAge(i){return Math.max(state.caseDrawn[i]||0,...D.cases[i].ids.map(exposure));}
+function rotateCases(indices,n){return sh(indices).sort((a,b)=>caseAge(a)-caseAge(b)).slice(0,n);}
+const nextCase=()=>rotateCases(D.cases.map((_,i)=>i),1)[0];
 const quick=(label,desc,target,icon)=>row(label,desc,'go','data-page="'+target+'"',icon);
 const partsList=()=>'<div class="tiles">'+quick('Psicotécnicos','500 ejercicios de aptitud','psy','∑')+quick('Supuestos prácticos','50 situaciones con solución','cases','§')+quick('Idiomas B1','Inglés, francés y alemán','langs','Aa')+quick('Preparación física','Baremos y registro de marcas','physical','↗')+'</div>';
 function examHome(){
@@ -377,8 +404,8 @@ function officialPage(){return back('exam','Examen')+title('Exámenes anteriores
 let histIndex=0;
 function histPage(){const [n,rr]=histThemes[histIndex];const key='history'+histIndex;return back('official','Exámenes anteriores')+title(n,'Ejercicio de desarrollo · 12 de julio de 2023')+'<section class="panel"><label for="writeText">Tu desarrollo</label><textarea id="writeText" data-key="'+key+'" maxlength="20000">'+esc(state.drafts[key]||'')+'</textarea><small>El borrador se guarda en este dispositivo.</small><details><summary>Comparar con la rúbrica del tribunal</summary>'+rubricTable(rr.concat([['Ortografía',1],['Claridad',.5],['Caligrafía en el ejercicio manuscrito',.5]]))+link(rubricUrl,'Criterios del tribunal')+'</details></section>';}
 function rubricTable(a){return '<table><tr><th>Criterio</th><th>Máximo</th></tr>'+a.map(([r,s])=>'<tr><td>'+esc(r)+'</td><td>'+s+'</td></tr>').join('')+'</table>';}
-function psyPage(){const list=Q.filter(q=>q.kind==='psico'&&(psyFamily==='Todas'||q.family===psyFamily));const cats=unique(Q.filter(q=>q.kind==='psico').map(q=>q.family));return back('test','Practicar')+title('Psicotécnicos','500 ejercicios · '+cats.length+' familias de aptitudes')+'<section class="panel"><h2>Entrenar una aptitud</h2><label for="pFamily">Familia</label>'+pselect('pFamily',['Todas',...cats].map(x=>[x,x]),psyFamily)+'<label for="pCount">Ejercicios</label>'+pselect('pCount',[5,10,20,40].filter(x=>x<=list.length).map(x=>[x,x]),psyCount)+'<p>Encontrarás la regla o el cálculo después de cada respuesta. Las series especifican el tipo de patrón que se busca.</p>'+btn('Empezar psicotécnicos','startPsy','primary full')+'</section><p class="notice">Entrenamiento de aptitudes. Las pruebas de personalidad y la entrevista de cada tribunal tienen su propio procedimiento.</p>';}
-function langPage(){const l=D.langs[langIndex];const key='lang'+langIndex;return back('test','Practicar')+title('Idiomas B1','Comprensión escrita y expresión en contexto de atención al público')+'<section class="panel"><label for="lang">Idioma</label>'+pselect('lang',D.langs.map((x,i)=>[i,x.name]),langIndex)+'<h2>'+esc(l.title)+'</h2>'+l.text.map(v=>'<p>'+esc(v)+'</p>').join('')+btn('Contestar las 7 preguntas','startLang','primary full')+'</section><section class="panel"><h2>Expresión escrita</h2><label for="writeText">'+esc(l.prompt)+'</label><textarea id="writeText" data-key="'+key+'" maxlength="20000">'+esc(state.drafts[key]||'')+'</textarea><details><summary>Ver un ejemplo de respuesta</summary><p>'+esc(l.model)+'</p></details></section>';}
+function psyPage(){const list=Q.filter(q=>q.kind==='psico'&&(psyFamily==='Todas'||q.family===psyFamily));const cats=unique(Q.filter(q=>q.kind==='psico').map(q=>q.family));return back('test','Practicar')+title('Psicotécnicos','500 ejercicios · '+cats.length+' familias de aptitudes')+'<section class="panel"><h2>Entrenar una aptitud</h2><label for="pFamily">Familia</label>'+pselect('pFamily',['Todas',...cats].map(x=>[x,x]),psyFamily)+'<label for="pCount">Ejercicios</label>'+pselect('pCount',[5,10,20,40].filter(x=>x<=list.length).map(x=>[x,x]),psyCount)+'<p>Encontrarás la regla o el cálculo después de cada respuesta. Las series especifican el tipo de patrón que se busca.</p>'+rotationHint(list.map(q=>q.id),psyCount)+btn('Empezar psicotécnicos','startPsy','primary full')+'</section><p class="notice">Entrenamiento de aptitudes. Las pruebas de personalidad y la entrevista de cada tribunal tienen su propio procedimiento.</p>';}
+function langPage(){const l=D.langs[langIndex];const key='lang'+langIndex;return back('test','Practicar')+title('Idiomas B1','Comprensión escrita y expresión en contexto de atención al público')+'<section class="panel"><label for="lang">Idioma</label>'+pselect('lang',D.langs.map((x,i)=>[i,x.name]),langIndex)+'<h2>'+esc(l.title)+'</h2>'+l.text.map(v=>'<p>'+esc(v)+'</p>').join('')+rotationHint(l.ids,3)+btn('Test de 3 preguntas · rotación','startLang','primary full')+btn('Contestar las 7 preguntas (repaso completo)','startLang','full','data-full="yes"')+'</section><section class="panel"><h2>Expresión escrita</h2><label for="writeText">'+esc(l.prompt)+'</label><textarea id="writeText" data-key="'+key+'" maxlength="20000">'+esc(state.drafts[key]||'')+'</textarea><details><summary>Ver un ejemplo de respuesta</summary><p>'+esc(l.model)+'</p></details></section>';}
 const fitnessTypes=['Salto horizontal (m)','Barra · flexiones (repeticiones)','Barra · suspensión (s)','Cooper · 12 min (m)','Natación · 50 m (s)'];
 const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 function physicalPage(){
@@ -396,7 +423,7 @@ const specialTown={
 };
 function townPage(){const t=D.towns[townIndex],s=specialTown[t.name];return back('study','Temario')+title('Atlas municipal de Tenerife','31 municipios · Toponimia y referencias locales')+'<section class="panel"><label for="town">Municipio</label>'+pselect('town',D.towns.map((x,i)=>[i,x.name]),townIndex)+'<h2>'+esc(t.name)+'</h2><p>'+esc(t.body)+'</p><dl><dt>Lugar de referencia</dt><dd>'+esc(t.place)+'</dd><dt>Núcleos para situar</dt><dd>'+esc(t.areas)+'</dd></dl>'+(idsOfTown[t.name]?'<p><b>'+idsOfTown[t.name]+' plaza(s)</b> en la III unificada, con inscripción cerrada.</p>':'')+link(uGeo,'Guía insular de municipios')+' · '+link('https://www.ine.es/nomen2/index.do','Nomenclátor del INE')+'</section>'+(s?'<section class="panel"><h2>Estudio municipal</h2><p>'+esc(s[2])+'</p>'+link(s[1],s[0])+'</section>':'')+btn('Practicar geografía municipal','townTest','primary full')+'<p class="small">Las fichas sitúan lugares y núcleos. El callejero completo, las ordenanzas y sus últimas modificaciones deben consultarse en cada municipio.</p>';}
 function sourcePage(){return back('study','Temario')+title('Fuentes y cobertura','Revisión de contenidos indicada en esta edición · '+stamp)+
- '<section class="panel"><h2>Versión de la aplicación</h2><p><b>v'+esc(APP_VERSION)+'</b> · Publicación: '+esc(APP_RELEASE)+'</p><p>'+esc(APP_CHANGES)+'</p><p class="small">La fecha de publicación de la aplicación no equivale a una revisión jurídica del temario. Al abrir de nuevo con conexión, se intenta descargar la última edición publicada. Sin conexión se utiliza la copia guardada.</p></section>'+
+ '<section class="panel"><h2>Versión de la aplicación</h2><p><b>v'+esc(APP_VERSION)+'</b> · Publicación: '+esc(APP_RELEASE)+'</p><p>'+esc(APP_CHANGES)+'</p><p class="small">La fecha de publicación de la aplicación no equivale a una revisión jurídica del temario. Al abrir de nuevo con conexión, se intenta descargar la última edición publicada. Sin conexión se utiliza la copia guardada.</p><button class="btn primary" id="checkUpdateSources" type="button">Buscar actualizaciones</button><p class="small">La versión publicada se comprueba por separado. El aviso confirma qué edición se ha cargado.</p></section>'+
  '<section class="panel"><h2>Estudiar sin conexión</h2><p id="offlineState">'+(window.pwaCached?'Aplicación preparada para el uso sin conexión en este navegador.':document.querySelector('link[rel="manifest"]')?'Abre esta página con conexión la primera vez para guardar la aplicación en este navegador.':'El archivo contiene las lecciones y los ejercicios. Puedes abrirlo sin conexión.')+'</p><p>Los enlaces a boletines y documentos del tribunal se abren en Internet.</p></section><section class="panel"><h2>Qué contiene el banco</h2><p>'+base.filter(q=>q.kind==='directa').length+' preguntas individuales, '+base.filter(q=>q.kind==='aplicacion').length+' ejercicios de aplicación (54 de cálculo y 40 casos comentados) y '+base.filter(q=>q.kind==='contraste').length+' comparaciones de dos situaciones. Las comparaciones reutilizan fichas de una misma materia en parejas diferentes. Cada pareja aparece una sola vez.</p><p>Los tests de convocatoria usan preguntas individuales y aplicaciones ajustadas al perfil. Los 500 psicotécnicos, las preguntas de los 50 casos y los ejercicios de idiomas se cuentan aparte.</p><p>El índice cubre los 15 temas generales y 25 específicos del anexo III, desglosados en '+totalUnits+' subtemas con sus epígrafes internos y filtros específicos por subtema. Hay explicaciones, ejemplos y normas por apartado. Quedan pendientes una auditoría jurídica externa, la revisión íntegra de las ordenanzas de los 31 municipios y la homologación de cada simulacro municipal con las últimas instrucciones del tribunal.</p></section>'+
  '<section class="panel"><h2>Convocatorias y boletines</h2>'+[ [uBOC,'BOC · III unificada'],[uProcess,'Tablón de la unificada'],[uCan,'Candelaria · BOP'],[uCanBOE,'Candelaria · rectificación BOE'],[uAde,'Adeje · BOP'],[uSC,'Santa Cruz · tribunal']].map(([u,n])=>'<p>'+link(u,n)+'</p>').join('')+'</section><section class="panel"><h2>Legislación y cartografía</h2>'+sources.map(([n,u])=>'<p>'+link(u,n)+'</p>').join('')+'</section>';}
 function examGrid(){
@@ -419,12 +446,13 @@ const caseSpecial=c=>c.ids.every(i=>QMAP[i].t>=15);
 function pracExam(){
  const p=profiles[selectedProfile];
  if(p.pr==='texto'){
-  const chosen=sh(D.cases.map((c,i)=>({c,i})).filter(x=>caseSpecial(x.c))).slice(0,2).map(x=>x.i);
+  const chosen=rotateCases(D.cases.map((c,i)=>({c,i})).filter(x=>caseSpecial(x.c)).map(x=>x.i),2);
+  rememberDraw(chosen.flatMap(i=>D.cases[i].ids),chosen);
   essay={cases:chosen,profile:selectedProfile,end:Date.now()+p.pm*60000,done:false,answers:['',''],scores:[null,null]};
   persistEssay();go('essay');return;
  }
- const chosen=sh(D.cases.filter(c=>c.ids.length===10&&caseSpecial(c))).slice(0,2);
- start(chosen.flatMap(c=>c.ids),'practical',p.name+' · Práctico',p.pm,false,{...p,key:selectedProfile});
+ const chosen=rotateCases(D.cases.map((c,i)=>({c,i})).filter(x=>x.c.ids.length===10&&caseSpecial(x.c)).map(x=>x.i),2);
+ start(chosen.flatMap(i=>D.cases[i].ids),'practical',p.name+' · Práctico',p.pm,false,{...p,key:selectedProfile});
 }
 function persistEssay(){try{if(essay)localStorage.setItem('plt_essay_v3',JSON.stringify(essay));else localStorage.removeItem('plt_essay_v3');}catch{}}
 function restoreEssay(){try{const raw=JSON.parse(localStorage.getItem('plt_essay_v3')||'null');if(raw&&Array.isArray(raw.cases)&&raw.cases.length===2&&raw.cases.every(i=>Number.isInteger(i)&&D.cases[i])&&profiles[raw.profile]&&Array.isArray(raw.answers)&&Array.isArray(raw.scores)&&Number.isFinite(raw.end)){essay=raw;if(!essay.done&&Date.now()>=essay.end){essay.done=true;persistEssay();}}}catch{}}
@@ -441,7 +469,8 @@ function moreActions(b){
  if(a==='saveOfficial'){window.AndroidFiles?.saveDocument?.(b.dataset.file);return true;}
  if(a==='reading'){const k=b.dataset.key;state.readings=state.readings.includes(k)?state.readings.filter(x=>x!==k):[...state.readings,k];save();render();return true;}
  if(a==='startPsy'){start(selectIds(Q.filter(q=>q.kind==='psico'&&(psyFamily==='Todas'||q.family===psyFamily)).map(q=>q.id),psyCount),'learn','Psicotécnicos · '+psyFamily);return true;}
- if(a==='startLang'){start(sh(D.langs[langIndex].ids),'learn',D.langs[langIndex].name+' B1');return true;}
+ if(a==='startLang'){const l=D.langs[langIndex];start(selectIds(l.ids,b.dataset.full==='yes'?l.ids.length:3),'learn',l.name+' B1');return true;}
+ if(a==='randomCase'){const i=nextCase();start(D.cases[i].ids,'learn',D.cases[i].title);return true;}
  if(a==='townTest'){const ids=base.filter(q=>q.fact!==undefined&&D.facts[q.fact].g==='Geografía de Tenerife').map(q=>q.id);start(selectIds(ids,10),'learn','Atlas de Tenerife');return true;}
  if(a==='historical'){histIndex=id;go('historical');return true;}
  if(a==='endEssay'){if(confirm('¿Entregar los dos desarrollos y abrir la corrección?')){essay.done=true;persistEssay();render();}return true;}
@@ -479,16 +508,19 @@ function record(id, ok, flush=true) {
 }
 
 function selectIds(ids, n) {
-  // Prioritizes least-practiced questions, then re-shuffles the chosen subset
-  const picked = sh(ids).sort((a, b) => (state.progress[a]?.n || 0) - (state.progress[b]?.n || 0)).slice(0, n);
+  // A new draw never duplicates an ID. Unseen questions first, then least recently drawn.
+  const picked = sh(unique(ids).filter(id=>QMAP[id])).sort((a,b)=>exposure(a)-exposure(b)).slice(0, Math.max(0,n));
   return sh(picked);
 }
 
 function start(ids, kind = 'learn', name = 'Test de práctica', minutes = 0, penalty = false, profile = null) {
+  ids=unique(ids).filter(id=>QMAP[id]);
   if (!ids.length) return;
+  const fresh=freshCount(ids);
+  rememberDraw(ids,unique(ids.map(id=>QMAP[id].case).filter(i=>Number.isInteger(i))));
   resultFilter = 'all';resultOffset=0;
   quiz = {
-    ids,
+    ids, fresh, drawTracked:true,
     kind,
     name,
     penalty,profile,
@@ -523,9 +555,9 @@ function topicOptions() {
 }
 
 function numOptions(poolLen) {
-  const presets = [3, 5, 10, 20, 30, 50, 80, 120].filter(n => n < poolLen);
+  const presets = [1, 2, 3, 5, 10, 20, 30, 50, 80, 120].filter(n => n < poolLen);
   if (!presets.includes(poolLen) && poolLen > 0) presets.push(poolLen);
-  if (!presets.includes(num)) num = presets.includes(10) ? 10 : presets[presets.length - 1];
+  if (!presets.includes(num)) num = presets.includes(10) ? 10 : (presets.filter(n=>n<=Math.max(1,Math.floor(poolLen/2))).pop()||presets[presets.length - 1]);
   return presets.map(n => `<option value="${n}" ${num === n ? 'selected' : ''}>${n === poolLen ? `${n} (todas las disponibles)` : n}</option>`).join('');
 }
 
@@ -588,7 +620,7 @@ function render() {
         ${mode === 'exam' ? `<label class="check-row"><input type="checkbox" id="penalize" ${penalizeExam ? 'checked' : ''}> Restar 1/3 por error en este entrenamiento</label>` : ''}
         <label for="num">Número de preguntas</label>
         <select id="num">${numOptions(pool.length)}</select>
-        <p class="muted">${pool.length} disponibles · prioriza las menos vistas · orden y respuestas aleatorios</p>
+        ${rotationHint(pool.map(q=>q.id),num)}
         ${btn('Empezar test', 'start', 'primary full',pool.length?'':'disabled')}
       </section>` +
       partsList()+quick('Mi progreso',visited()+' preguntas practicadas · '+score()+' % de acierto','progress','▤');
@@ -685,11 +717,12 @@ function render() {
   } else if (page === 'cases') {
     h = back('test', 'Practicar') +
       title('Casos prácticos', `${D.cases.length} supuestos · 10 extensos y 40 breves · elaboración propia`) +
+      `<section class="panel"><h2>Supuesto diferente</h2><p>${D.cases.filter((_,i)=>!caseAge(i)).length} de ${D.cases.length} supuestos aún no seleccionados. Se elige primero uno nuevo y, al agotar el banco, el menos reciente.</p>${btn('Practicar otro supuesto','randomCase','primary full')}</section>` +
       D.cases.map((c, i) => `<section class="panel">
         <span class="tag">CASO ${i + 1} · ${c.ids.length} PREGUNTAS</span>
         <h2 style="margin-top:8px">${esc(c.title)}</h2>
         <p>${esc(c.context)}</p>
-        ${btn('Practicar en modo aprendizaje', 'case', 'primary full', `data-id="${i}"`)}
+        ${caseAge(i)?'<p class="small">Ya seleccionado. Puedes repetirlo para repasar.</p>':''}${btn('Practicar en modo aprendizaje', 'case', 'primary full', `data-id="${i}"`)}
       </section>`).join('');
 
   } else if (page === 'review') {
@@ -698,7 +731,7 @@ function render() {
       stats() +
       row('Preguntas falladas', w ? `${w} pendientes de corregir` : 'Sin fallos pendientes', 'filtered', 'data-filter="wrong"', '↻', w === 0) +
       row('Preguntas marcadas', m ? `${m} guardadas con estrella` : 'Aún no has marcado ninguna pregunta', 'filtered', 'data-filter="marked"', '★', m === 0) +
-      row('Preguntas sin practicar', u ? `${u} nuevas por ver` : '¡Has practicado todas las preguntas!', 'filtered', 'data-filter="unseen"', '+', u === 0) +
+      row('Preguntas sin practicar', u ? `${u} todavía sin responder` : '¡Has practicado todas las preguntas!', 'filtered', 'data-filter="unseen"', '+', u === 0) +
       row('Buscar en el banco de preguntas', `Explora las ${Q.length} preguntas y soluciones`, 'go', 'data-page="bank"', '⌕');
 
   } else if (page === 'progress') {
@@ -795,6 +828,7 @@ function render() {
         <button class="btn" data-act="mark" title="Marcar pregunta para repaso" aria-label="Marcar pregunta">${isMarked ? '★ Marcada' : '☆ Marcar'}</button>
       </div>` +
       title(esc(quiz.name), `Pregunta ${quiz.at + 1} de ${quiz.ids.length}${isReserve ? ' · Reserva (no puntuable salvo anulación)' : ''}`) +
+      (Number.isInteger(quiz.fresh)?`<p class="small" role="status">${quiz.fresh} preguntas nuevas · ${quiz.ids.length-quiz.fresh} de repaso${quiz.fresh<quiz.ids.length?' (banco filtrado limitado o repaso elegido)':''}</p>`:'')+
       `<div class="bar"><i style="width:${100 * (quiz.at + 1) / quiz.ids.length}%"></i></div>
       <section class="panel">
         <div class="split">
@@ -1050,12 +1084,12 @@ document.addEventListener('change', e => {
   else if(e.target.id==='bankUnit'){bankUnit=+e.target.value;searchLimit=24;renderSearch();}
   else if(e.target.id==='format'){exerciseKind=e.target.value;render();}
   else if(e.target.id==='pFamily'){psyFamily=e.target.value;render();}
-  else if(e.target.id==='pCount'){psyCount=+e.target.value;}
+  else if(e.target.id==='pCount'){psyCount=+e.target.value;render();}
   else if(e.target.id==='town'){townIndex=+e.target.value;render();}
   else if(e.target.id==='lang'){langIndex=+e.target.value;render();}
   else if (e.target.id === 'topic') { topic = +e.target.value;unitIndex=-1;render(); }
   else if (e.target.id === 'mode') { mode = e.target.value; render(); }
-  else if (e.target.id === 'num') { num = +e.target.value; }
+  else if (e.target.id === 'num') { num = +e.target.value;render(); }
   else if (e.target.id === 'penalize') { penalizeExam = e.target.checked; }
   else if (e.target.id === 'importFile') {
     const f = e.target.files[0];
@@ -1162,12 +1196,12 @@ document.addEventListener('click', e => {
     if (u) {
       const ids = um === 'single' ? unitSingles(id, ui) : u.ids;
       const picked = ids.length ? ids : u.ids;
-      start(selectIds(picked, Math.min(um === 'single' ? 10 : 15, picked.length)), 'learn', `Tema ${T[id].num} · ${u.name}`);
+      start(selectIds(picked, Math.min(um === 'single' ? 10 : 15, Math.max(1,Math.floor(unique(picked).length/2)))), 'learn', `Tema ${T[id].num} · ${u.name}`);
     }
   } else if (a === 'topicTest') {
     const um = b.dataset.umode || 'all';
     const ids = topicBank(id).filter(q => um === 'all' || q.kind !== 'contraste').map(q => q.id);
-    start(selectIds(ids, Math.min(um === 'single' ? 20 : 25, ids.length)), 'learn', `Tema ${T[id].num} · ${T[id].name}`);
+    start(selectIds(ids, Math.min(um === 'single' ? 20 : 25, Math.max(1,Math.floor(unique(ids).length/2)))), 'learn', `Tema ${T[id].num} · ${T[id].name}`);
   } else if (a === 'filtered') {
     const f = b.dataset.filter;
     const cfg = {
@@ -1228,7 +1262,10 @@ document.addEventListener('click', e => {
 });
 
 window.importPoliceBackup=function(txt){try{const d=JSON.parse(txt);if(!d||!d.progress||typeof d.progress!=='object'||Array.isArray(d.progress))throw Error();state=cleanState(d);quiz=null;essay=null;preserveQuiz();persistEssay();save();render();alert('Copia importada.');}catch{alert('Copia no válida.');}};
-state=cleanState(raw||{});restoreEssay();savedSession();render();
+state=cleanState(raw||{});restoreEssay();savedSession();
+if(quiz&&!quiz.drawTracked){rememberDraw(quiz.ids,unique(quiz.ids.map(id=>QMAP[id].case).filter(i=>Number.isInteger(i))));quiz.drawTracked=true;preserveQuiz();}
+if(essay&&essay.cases.some(i=>!state.caseDrawn[i]))rememberDraw(essay.cases.flatMap(i=>D.cases[i].ids),essay.cases);
+render();
 (function reportVersion(){
  const key='plt_last_seen_app_version';
  const notice=document.getElementById('versionNotice');
@@ -1249,8 +1286,38 @@ state=cleanState(raw||{});restoreEssay();savedSession();render();
 })();
 
 window.policeBack=function(){if(page==='test')return false;const dest={lesson:'study',town:'study',gloss:'study',sources:'study',historical:'official',official:'exam',calls:'exam',essay:'exam',quiz:'test',result:'progress'};go(dest[page]||'test');return true;};
-if(document.querySelector('link[rel="manifest"]') && 'serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
- navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{window.pwaCached=true;const el=document.getElementById('offlineState');if(el)el.textContent='Aplicación preparada para el uso sin conexión en este navegador.';}).catch(()=>{});
-}
+(function updateSystem(){
+ const onlineWeb=location.protocol==='https:' || (location.protocol==='http:' && ['localhost','127.0.0.1'].includes(location.hostname));
+ const panel=document.getElementById('updateNotice'), msg=document.getElementById('updateMessage'), apply=document.getElementById('applyUpdate'), check=document.getElementById('checkUpdate');
+ let busy=false, latest=null, lastCheck=0, reg=null;
+ const compare=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return Math.sign(d);}return 0;};
+ function show(message,kind='',canApply=false){msg.textContent=message;panel.dataset.kind=kind;panel.hidden=false;apply.hidden=!canApply;}
+ document.getElementById('dismissUpdate').onclick=()=>panel.hidden=true;
+ async function published(){const u=new URL('./version.json',location.href);u.searchParams.set('_',Date.now());const r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(typeof d.version!=='string'||!/^\d+(\.\d+)+$/.test(d.version))throw Error('Versión no válida');return d.version;}
+ async function checkNow(manual=false){
+   if(!onlineWeb){if(manual)show('Este archivo es una copia local. Para buscar actualizaciones, abre la aplicación publicada en GitHub.','error');return;}
+   if(busy)return;busy=true;lastCheck=Date.now();check.disabled=true;if(manual)show('Comprobando la versión publicada…');
+   try{
+     latest=await published();
+     if(compare(latest,APP_VERSION)>0)show('Nueva versión disponible: v'+latest+' (tienes v'+APP_VERSION+').','ok',true);
+     else if(compare(latest,APP_VERSION)===0){if(manual)show('Aplicación al día · v'+APP_VERSION+'.','ok');}
+     else if(manual)show('Tienes v'+APP_VERSION+'. El servidor todavía anuncia v'+latest+'. Comprueba la publicación de GitHub.','error');
+     if(reg)reg.update().catch(()=>{});
+   }catch(e){if(manual)show('No se pudo consultar la versión publicada. Sigues usando v'+APP_VERSION+'. Comprueba la conexión o la publicación en GitHub.','error');}
+   finally{busy=false;check.disabled=false;}
+ }
+ check.onclick=()=>checkNow(true);
+ document.addEventListener('click',e=>{if(e.target.closest('#checkUpdateSources'))checkNow(true);});
+ apply.onclick=async()=>{
+   if(!latest||compare(latest,APP_VERSION)<=0)return;
+   if((page==='quiz'||page==='essay')&&!confirm('Hay una prueba en curso. Se guardará el progreso para reanudarla después de actualizar. ¿Continuar?'))return;
+   save();preserveQuiz();persistEssay();
+   const u=new URL('./index.html',location.href);u.searchParams.set('version',latest);u.searchParams.set('_',Date.now());location.replace(u.href);
+ };
+ if(onlineWeb&&'serviceWorker' in navigator&&document.querySelector('link[rel="manifest"]')){
+   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>{reg=r;return navigator.serviceWorker.ready;}).then(async()=>{try{const keys=await caches.keys();const prefix='policia-tf-'+new URL(reg.scope).pathname+'@';const home=new URL('index.html',reg.scope).href;for(const k of keys.filter(k=>k.startsWith(prefix))){const c=await caches.open(k);if(await c.match(home)){window.pwaCached=true;break;}}}catch{}const el=document.getElementById('offlineState');if(el&&window.pwaCached)el.textContent='Aplicación preparada para el uso sin conexión en este navegador.';}).catch(()=>{});
+ }
+ if(onlineWeb){setTimeout(()=>checkNow(false),800);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastCheck>30000)checkNow(false);});window.addEventListener('online',()=>checkNow(false));}
+})();
 </script>
 </body></html>
